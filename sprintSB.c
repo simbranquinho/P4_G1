@@ -4,38 +4,44 @@
 
 #define LEITURAS_MAX 20
 #define TAM_LINHA 128
-#define SENSOR_MIN -1
+#define SENSOR_MIN 0
 #define SENSOR_MAX 1023
-#define GAMA_MIN -10
-#define GAMA_MAX 190
+
 
 struct sensor {
     char *nome;
     int ganho;
     int desvio;
+    int gama_min;
+    int gama_max;
 };
 
-struct sensor sensores[] = {
-    { "TEMP1", 260, -20 },
-    { "TEMP2", 250, -15 },
-    { "TEMP3", 240, -10 },
+typedef struct sensor sensor;
+
+sensor sensores[] = {
+    { "TEMP1", 260, -20, -10, 190 },
+    { "TEMP2", 250, -15, 0, 150 },
+    { "TEMP3", 240, -10, -10, 100 },
 };
 
-#define N_SENSORES ((int)(sizeof sensores / sizeof sensores[0]))
+#define N_SENSORES ((int)(sizeof(sensores) / sizeof(sensores[0]))) //calcula dinamicamente o nº de sensores
 
-struct leitura { 
+struct leitura {
     int sensor_id;
     int instante;
     int valor;
     double temp;
 };
 
-int lerSeq(struct leitura leituras[], int n); //lê a sequência relevante ao sensor, devolve o número de resultados 
+typedef struct leitura leitura;
+
+int lerSeq(leitura leituras[], int n); //lê a sequência relevante ao sensor, devolve o número de resultados
 int procurarSensor(char *id); //procura o id definido em 'sensores', devolve o índice se existir, -1 se não
 
+
 void cleanBuffer(void); //limpa o buffer de leitura
-double getTemp(struct sensor *s, int valor); //converte valor do sensor em temperatura
-int gama(double temp); //verifica se a temperatura se encontra na gama de valores seguros
+double getTemp(sensor *s, int valor); //converte valor do sensor em temperatura
+int gama(double temp, sensor *s); //verifica se a temperatura se encontra na gama de valores seguros do sensor específico
 int validInput(int input); //verifica se o input está no range do sensor
 
 
@@ -46,15 +52,15 @@ double maximum(double array[], int n); //devolve o valor máximo de uma array
 
 
 void printStartup(void); //imprime a mensagem de inicialização
-void printStatsForSensor(struct leitura leituras[], int n); //imprime as estatísticas de cada sensor, chama 'printStats'
-void printResults(struct leitura leituras[], int n); //imprime os resultados input -> temperatura
+void printStatsForSensor(leitura leituras[], int n); //imprime as estatísticas de cada sensor, chama 'printStats'
+void printResults(leitura leituras[], int n); //imprime os resultados input -> temperatura
 void printStats(char *nome, int n, double max, double min, double avg, double dp); //imprime as estatísticas da temperatura
 
 
 
 int main(void) {
 
-    struct leitura leituras[LEITURAS_MAX];  
+    leitura leituras[LEITURAS_MAX];
 
     printStartup();
 
@@ -66,7 +72,7 @@ int main(void) {
 }
 
 
-int lerSeq(struct leitura leituras[], int n) {
+int lerSeq(leitura leituras[], int n) {
     char linha[TAM_LINHA];
     char nome[TAM_LINHA];
     int total = 0;
@@ -75,8 +81,8 @@ int lerSeq(struct leitura leituras[], int n) {
         if (fgets(linha, sizeof(linha), stdin) == NULL) { //lê a linha
             break; //EOF (end of file) acaba a leitura (não dá erros se acabar o ficheiro sem 'FIM')
         }
-        
-        if (sscanf(linha, "%s", nome) != 1) { /*verifica se foi escrito um descritor de sensor, e associa-o a 'nome' 
+
+        if (sscanf(linha, "%s", nome) != 1) { /*verifica se foi escrito um descritor de sensor, e associa-o a 'nome'
                                                *(efetivamente verifica se foi premido 'ENTER' sem escrever)*/
             printf("Linha Inválida\n");
             continue;
@@ -86,7 +92,8 @@ int lerSeq(struct leitura leituras[], int n) {
         }
 
         int instante, valor, lixo = 0;
-        int input = sscanf(linha, "%*s %d %d %n", &instante, &valor, &lixo); //associa o resto da linha às variáveis respetivas
+        int input = sscanf(linha, "%*s %d %d %n", &instante, &valor, &lixo); /*associa o resto da linha às variáveis respetivas,
+                                                                              *'input' = valor de retorno do sscanf*/
 
         if (input != 2 || linha[lixo] != '\0') { /*deve somente ler valores para 'instante' e 'valor' (sscanf retorna 2)
                                                   *o único caratere em 'lixo' deve ser terminação de string*/
@@ -105,8 +112,8 @@ int lerSeq(struct leitura leituras[], int n) {
             continue;
         }
 
-        double temp = getTemp(&sensores[sensor_id], valor); 
-        if (gama(temp) != 1) {      //verifica se está dentro da gama
+        double temp = getTemp(&sensores[sensor_id], valor);
+        if (gama(temp, &sensores[sensor_id]) != 1) {      //verifica se está dentro da gama
             printf("Valor fora da gama\n");
             continue;
         }
@@ -132,7 +139,7 @@ int procurarSensor(char *id) {
     return -1;
 }
 
-double getTemp(struct sensor *s, int valor) {
+double getTemp(sensor *s, int valor) {
     return s->ganho * (double)valor / 1023 + s->desvio;
 }
 
@@ -140,14 +147,14 @@ void cleanBuffer(void) {
     while(getchar() != '\n');
 }
 
-int gama(double temp) {
-    if (temp < GAMA_MIN || temp > GAMA_MAX) {
+int gama(double temp, sensor *s) {
+    if (temp < s->gama_min || temp > s->gama_max) {
         return 0;
     }
     else {
         return 1;
     }
-    
+
 }
 
 int validInput(int input) {
@@ -166,7 +173,7 @@ double media(double array[], int n) {
     for (int i = 0; i < n; i++) {
         sum += array[i];
     }
-    
+
     avg = sum / n;
 
     return avg;
@@ -179,7 +186,7 @@ double desvioPadrao(double avg, double array[], int n) {
     for (int i = 0; i < n; i++) {
         numerador += pow(array[i] - avg, 2);
     }
-    
+
     desvio_padrao = sqrt(numerador / n);
     return desvio_padrao;
 
@@ -193,7 +200,7 @@ double minimum(double array[], int n) {
             min = array[i];
         }
     }
-    
+
     return min;
 }
 
@@ -205,16 +212,16 @@ double maximum(double array[], int n) {
             max = array[i];
         }
     }
-    
+
     return max;
 }
 
 void printStartup(void) {
     printf("Sistema de Aquisição e Monitorização de Sensores\n");
-    printf("Introduza uma leitura no formato SENSOR INSTANTE VALOR, FIM para acabar a leitura\n");
+    printf("Introduza uma leitura no formato SENSOR INSTANTE VALOR, FIM para acabar a leitura\n\n");
 }
 
-void printStatsForSensor(struct leitura leituras[], int n) {
+void printStatsForSensor(leitura leituras[], int n) {
     for (int i = 0; i < N_SENSORES; i++) {      //itera pelos diferentes sensores
         double temps[LEITURAS_MAX];             //variáveis temporárias, reinicializadas em cada loop
         int count = 0;
@@ -223,7 +230,7 @@ void printStatsForSensor(struct leitura leituras[], int n) {
             if (leituras[j].sensor_id == i) {
                 temps[count++] = leituras[j].temp;
             }
-            
+
         }
 
         if (count == 0) {
@@ -236,22 +243,23 @@ void printStatsForSensor(struct leitura leituras[], int n) {
         double dp = desvioPadrao(avg, temps, count);
 
         printStats(sensores[i].nome, count, max, min, avg, dp);
-        
+
     }
-    
+
 }
 
-void printResults(struct leitura leituras[], int n) {
+void printResults(leitura leituras[], int n) {
     printf("\nValores lidos (nome instante sensor -> temperatura)\n");
 
     for (int i = 0; i < n; i++) {
-        printf("%s %d: %3d -> %6.2lf ºC\n", 
-            sensores[leituras[i].sensor_id].nome, //variável 'nome' do array 'sensores', no índice guardado na variável 'sensor_id' de 'leituras', no índice i
+        printf("%s %d: %3d -> %6.2lf ºC\n",
+            sensores[leituras[i].sensor_id].nome, /*variável 'nome' do array 'sensores',
+                                                   *no índice guardado na variável 'sensor_id' de 'leituras', no índice i */
             leituras[i].instante, 
             leituras[i].valor, 
             leituras[i].temp);
     }
-    
+
 }
 
 void printStats(char *nome, int n, double max, double min, double avg, double dp) {
