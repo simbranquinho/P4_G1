@@ -7,24 +7,25 @@
 #define SENSOR_MIN 0
 #define SENSOR_MAX 1023
 
+#define TAM_NOME 32
+#define N_SENSORES_MAX 10
+#define FICHEIRO_SENSORES "sensores.csv"
+#define CABECALHO_SENSORES "Nome,ganho,desvio,tMin,tMax"
+
 
 struct sensor {
-    char *nome;
-    int ganho;
-    int desvio;
-    int gama_min;
-    int gama_max;
+    char nome[TAM_NOME];
+    double ganho;
+    double desvio;
+    double gama_min;
+    double gama_max;
 };
 
 typedef struct sensor sensor;
 
-sensor sensores[] = {
-    { "TEMP1", 260, -20, -10, 190 },
-    { "TEMP2", 250, -15, 0, 150 },
-    { "TEMP3", 240, -10, -10, 100 },
-};
+sensor sensores[N_SENSORES_MAX];
 
-#define N_SENSORES ((int)(sizeof(sensores) / sizeof(sensores[0]))) //calcula dinamicamente o nº de sensores
+int n_sensores = 0;
 
 struct leitura {
     int sensor_id;
@@ -36,6 +37,7 @@ struct leitura {
 typedef struct leitura leitura;
 
 int lerSeq(leitura leituras[], int n); //lê a sequência relevante ao sensor, devolve o número de resultados
+int lerFicheiroSensor(char *caminho); //lê o ficheiro de sensores, devolve quantos leu, ou 0 se houverem erros fatais
 int procurarSensor(char *id); //procura o id definido em 'sensores', devolve o índice se existir, -1 se não
 
 
@@ -61,6 +63,12 @@ void printStats(char *nome, int n, double max, double min, double avg, double dp
 int main(void) {
 
     leitura leituras[LEITURAS_MAX];
+
+    n_sensores = lerFicheiroSensor(FICHEIRO_SENSORES);
+    if (n_sensores == 0) {
+        return 1;
+    }
+    
 
     printStartup();
 
@@ -91,12 +99,12 @@ int lerSeq(leitura leituras[], int n) {
             break;
         }
 
-        int instante, valor, lixo = 0;
-        int input = sscanf(linha, "%*s %d %d %n", &instante, &valor, &lixo); /*associa o resto da linha às variáveis respetivas,
+        int instante, valor, pos = 0;
+        int input = sscanf(linha, "%*s %d %d %n", &instante, &valor, &pos); /*associa o resto da linha às variáveis respetivas,
                                                                               *'input' = valor de retorno do sscanf*/
 
-        if (input != 2 || linha[lixo] != '\0') { /*deve somente ler valores para 'instante' e 'valor' (sscanf retorna 2)
-                                                  *o único caratere em 'lixo' deve ser terminação de string*/
+        if (input != 2 || linha[pos] != '\0') { /*deve somente ler valores para 'instante' e 'valor' (sscanf retorna 2)
+                                                  *o caractere na posição guardada em pos deve ser terminação de string*/
             printf("Linha inválida\n");
             continue;
         }
@@ -130,8 +138,59 @@ int lerSeq(leitura leituras[], int n) {
     return total;
 }
 
+int lerFicheiroSensor(char *caminho) {
+    FILE *sf = fopen(caminho, "r");
+
+    if (sf == NULL) {
+        fprintf(stderr, "AVISO: ficheiro %s não encontrado\n", caminho);
+        return 0;
+    }
+
+    char linha[TAM_LINHA];
+
+    if (fgets(linha, sizeof(linha), sf) == NULL) {
+        fprintf(stderr, "AVISO: ficheiro %s vazio\n", caminho);
+        fclose(sf);
+        return 0;
+    }
+
+    linha[strcspn(linha, "\n")] = '\0'; //substitui o fim de linha ('\n') por fim de string ('\0')
+    if (strcmp(linha, CABECALHO_SENSORES) != 0) {
+        fprintf(stderr, "ERRO: cabeçalho de %s incorreto (esperado %s)", caminho, CABECALHO_SENSORES);
+        fclose(sf);
+        return 0;
+    }
+    
+    int n = 0;
+    int num_linha = 1;
+    while (n < N_SENSORES_MAX && fgets(linha, sizeof(linha), sf) != NULL) {
+        num_linha++;
+        sensor s;
+        int pos = 0; 
+
+        int campos = sscanf(linha, "%31[^,],%lf,%lf,%lf,%lf %n", s.nome, &s.ganho, &s.desvio, &s.gama_min, &s.gama_max, &pos);
+
+        if (campos != 5 || linha[pos] != '\0') {
+            fprintf(stderr, "AVISO: linha %d de %s mal formatada, descartada\n", num_linha, caminho);
+            continue;
+        }
+
+        sensores[n++] = s;
+        
+    }
+
+    fclose(sf);
+
+    if (n == 0) {
+        fprintf(stderr, "AVISO: ficheiro %s não tem sensores válidos\n", caminho);
+    }
+    
+    return n;
+    
+}
+
 int procurarSensor(char *id) {
-    for (int i = 0; i < N_SENSORES; i++) {
+    for (int i = 0; i < n_sensores; i++) {
         if (strcmp(id, sensores[i].nome) == 0) {
             return i;
         }
@@ -222,7 +281,7 @@ void printStartup(void) {
 }
 
 void printStatsForSensor(leitura leituras[], int n) {
-    for (int i = 0; i < N_SENSORES; i++) {      //itera pelos diferentes sensores
+    for (int i = 0; i < n_sensores; i++) {      //itera pelos diferentes sensores
         double temps[LEITURAS_MAX];             //variáveis temporárias, reinicializadas em cada loop
         int count = 0;
 
