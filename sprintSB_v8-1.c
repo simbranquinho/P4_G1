@@ -83,16 +83,17 @@ int main(void) {
 int lerSeq(leitura leituras[], int n) {
     char linha[TAM_LINHA];
     char nome[TAM_LINHA];
-    int total = 0;
+    int total = 0; //leituras gaurdadas (válidas)
+    int contadas = 0; //leituras contadas (inválidas também contam)
 
-    while (total < n) {
+    while (contadas < n) {
         if (fgets(linha, sizeof(linha), stdin) == NULL) { //lê a linha
             break; //EOF (end of file) acaba a leitura (não dá erros se acabar o ficheiro sem 'FIM')
         }
 
         if (sscanf(linha, "%s", nome) != 1) { /*verifica se foi escrito um descritor de sensor, e associa-o a 'nome'
                                                *(efetivamente verifica se foi premido 'ENTER' sem escrever)*/
-            printf("Linha Inválida\n");
+            printf("Linha inválida\n");
             continue;
         }
         else if (strcmp(nome, "FIM") == 0) { //verifica se foi escrita a mensagem de terminação
@@ -115,7 +116,10 @@ int lerSeq(leitura leituras[], int n) {
             printf("Sensor desconhecido\n");
             continue;
         }
-        else if (validInput(valor) != 1) {      //verifica se o valor dado foi dentro do range do sensor
+
+        contadas++; //aumenta o valor de leituras antes de avaliar se é válida
+
+        if (validInput(valor) != 1) {      //verifica se o valor dado foi dentro do range do sensor
             printf("Valor medido inválido, deve ser entre 0 e 1023\n");
             continue;
         }
@@ -156,7 +160,7 @@ int lerFicheiroSensor(char *caminho) {
 
     linha[strcspn(linha, "\n")] = '\0'; //substitui o fim de linha ('\n') por fim de string ('\0')
     if (strcmp(linha, CABECALHO_SENSORES) != 0) {
-        fprintf(stderr, "ERRO: cabeçalho de %s incorreto (esperado %s)", caminho, CABECALHO_SENSORES);
+        fprintf(stderr, "ERRO: cabeçalho de %s incorreto (esperado %s)\n", caminho, CABECALHO_SENSORES);
         fclose(sf);
         return 0;
     }

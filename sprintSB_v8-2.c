@@ -124,7 +124,7 @@ int lerSeq(FILE *df, leitura leituras[], int n) {
         if (sscanf(linha, "%[^,]", nome) != 1) { /* "%[^,]" -> todos os carateres até à primeira vírgula, ou espaço/fim de linha
                                                   *verifica se foi escrito um descritor de sensor, e associa-o a 'nome'
                                                   *(efetivamente verifica se foi premido 'ENTER' sem escrever)*/
-            printf("Linha Inválida\n");
+            printf("Linha inválida\n");
             continue;
         }
         
@@ -195,7 +195,7 @@ int lerFicheiroSensor(char *caminho) {
     linha[strcspn(linha, "\n")] = '\0'; //substitui o fim de linha ('\n') por fim de string ('\0')
 
     if (strcmp(linha, CABECALHO_SENSORES) != 0) {
-        fprintf(stderr, "ERRO: cabeçalho de %s incorreto (esperado %s)", caminho, CABECALHO_SENSORES);
+        fprintf(stderr, "ERRO: cabeçalho de %s incorreto (esperado %s)\n", caminho, CABECALHO_SENSORES);
         fclose(sf);
         return 0;
     }
